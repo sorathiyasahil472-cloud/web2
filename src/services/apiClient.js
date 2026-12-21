@@ -1,7 +1,14 @@
 import axios from 'axios';
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
+function resolveApiBaseUrl(rawUrl) {
+  const value = (rawUrl || 'http://localhost:8000/api/v1').trim();
+  const withProtocol = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+  return withProtocol.endsWith('/api/v1')
+    ? withProtocol
+    : `${withProtocol.replace(/\/+$/, '')}/api/v1`;
+}
+
+const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 export const USE_MOCK_DATA =
   import.meta.env.VITE_USE_MOCK_DATA === 'true';

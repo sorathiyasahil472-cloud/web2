@@ -3,13 +3,24 @@ from pathlib import Path
 from typing import List
 import secrets
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 _EPHEMERAL_DEV_SECRET = secrets.token_urlsafe(48)
 _EPHEMERAL_DEV_REFRESH_SECRET = secrets.token_urlsafe(48)
+
+
+def _normalize_postgres_url(url: str) -> str:
+    """Ensure PostgreSQL URLs (including Render's postgres://) use psycopg v3 driver."""
+    if not url:
+        return url
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://") :]
+    return url
 
 
 class Settings(BaseSettings):
@@ -44,6 +55,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = (
         "http://localhost:5173,http://127.0.0.1:5173,https://the-drip-vault-shop.netlify.app"
     )
+    FRONTEND_HOST: str = ""
 
     UPLOAD_DIR: str = "uploads"
     MAX_UPLOAD_SIZE_MB: int = 5
@@ -57,13 +69,25 @@ class Settings(BaseSettings):
     RATE_LIMIT_AUTH_PER_MINUTE: int = 20
     RATE_LIMIT_DEFAULT_PER_MINUTE: int = 120
 
+    @field_validator("DATABASE_URL", "TEST_DATABASE_URL", mode="before")
+    @classmethod
+    def normalize_db_urls(cls, value: str) -> str:
+        return _normalize_postgres_url(value)
+
     @property
     def cors_origins_list(self) -> List[str]:
-        return [
+        origins = [
             origin.strip()
             for origin in self.CORS_ORIGINS.split(",")
             if origin.strip()
         ]
+        if self.FRONTEND_HOST:
+            host = self.FRONTEND_HOST.strip()
+            if not host.startswith("http"):
+                host = f"https://{host}"
+            if host not in origins:
+                origins.append(host)
+        return origins
 
     @property
     def upload_path(self) -> Path:
