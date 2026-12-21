@@ -1,0 +1,238 @@
+# MASTER PROMPT — ARCHITECTURE & WEBSITE FLOW
+## Project: Ahmedabad & Gujarat Pulse
+
+Act as a Senior Software Architect and Technical Product Architect.
+
+I want to build a modern hyper-local news and events platform named **Ahmedabad & Gujarat Pulse** using:
+
+- Frontend: React.js
+- Backend: Python (FastAPI)
+- Database: PostgreSQL
+- Architecture: Scalable, modular, API-driven architecture
+
+Your task is to create a complete technical architecture and end-to-end workflow for this platform.
+
+IMPORTANT: At this stage, focus ONLY on system architecture, modules, data flow, user flow, and admin flow. Do not write code, generate UI designs, or start implementation.
+
+## 1. Overall System Architecture
+
+Define the complete system architecture, explaining:
+
+- Frontend architecture (React.js)
+- Backend architecture (Python FastAPI)
+- Database architecture (PostgreSQL)
+- API communication between frontend and backend
+- Authentication and authorization flow
+- Media and image storage architecture
+- Third-party API integration architecture
+- Admin panel architecture
+- Deployment architecture
+- Security architecture
+- Scalability and performance strategy
+
+Explain how all components communicate with each other.
+
+## 2. Website Module Architecture
+
+Divide the platform into the following major modules:
+
+1. Home Page Module
+2. Local News Module
+3. Ahmedabad News Module
+4. Gujarat News Module
+5. Technology & Startup News Module
+6. Events & Entertainment Module
+7. Café & Restaurant Updates Module
+8. Education & Student Updates Module
+9. PG & Accommodation Updates Module
+10. Local Business News Module
+11. Weather Information Module
+12. Traffic & Transit Information Module
+13. Search & Discovery Module
+14. Categories & Location Filter Module
+15. User Authentication Module
+16. User Profile Module
+17. Bookmarks & Saved Articles Module
+18. Notifications Module
+19. Advertisement & Sponsorship Module
+20. Admin Dashboard Module
+21. Content Management System (CMS)
+22. Analytics & Reporting Module
+
+Explain the responsibility and connections of every module.
+
+## 3. User Website Flow
+
+Define the complete visitor journey:
+
+- User opens the website.
+- User lands on the homepage.
+- User views breaking news and latest local updates.
+- User explores Ahmedabad or Gujarat categories.
+- User selects a news article.
+- User reads the complete article.
+- User explores related articles.
+- User searches for specific local news or events.
+- User filters content by location and category.
+- User registers or logs in.
+- User bookmarks articles.
+- User receives notifications.
+- User shares news through WhatsApp and social media.
+
+Provide the complete flow from entry to exit.
+
+## 4. Admin Workflow Architecture
+
+Design a complete admin content management workflow:
+
+- Admin login
+- Dashboard overview
+- Create news article
+- Edit existing article
+- Delete or archive article
+- Upload images and media
+- Select news category
+- Select city or location
+- Add tags and keywords
+- Save as draft
+- Submit for approval
+- Publish immediately
+- Schedule publication
+- Manage breaking news
+- Manage events
+- Manage advertisements
+- Manage users
+- View website analytics
+
+Include different roles:
+
+- Super Admin
+- Admin
+- Editor
+- Journalist
+- Content Manager
+
+Define the permissions and approval workflow for each role.
+
+## 5. Content Publishing Flow
+
+Define the complete content lifecycle:
+
+Journalist → Article Creation → Draft → Editor Review → Approval → Publishing → Homepage Display → User Engagement → Analytics.
+
+Include scheduled publishing, corrections, article updates, and content archiving.
+
+## 6. Database Architecture
+
+Define the database structure and relationships for:
+
+- Users
+- Roles and Permissions
+- Articles
+- Categories
+- Locations
+- Tags
+- Events
+- Businesses
+- Advertisements
+- Bookmarks
+- Notifications
+- Comments (optional)
+- Media
+- Article Views
+- Analytics
+
+Explain the relationships between tables and identify primary keys and foreign keys.
+
+## 7. API Architecture & Data Flow
+
+Define the API architecture for:
+
+- Authentication
+- News management
+- Categories
+- Locations
+- Events
+- Businesses
+- Search
+- Bookmarks
+- Notifications
+- Admin management
+- Analytics
+- Weather integration
+- Traffic integration
+
+Explain the request-response lifecycle between React.js, FastAPI, PostgreSQL, and external services.
+
+## 8. Multilingual Architecture
+
+The platform must support:
+
+- English
+- Gujarati
+- Hinglish
+
+Explain how multilingual content will be stored, managed, searched, and displayed.
+
+Include language selection and content translation workflows.
+
+## 9. Third-Party Integration Architecture
+
+Define the integration flow for:
+
+- Weather APIs
+- Traffic and transit APIs
+- Google Maps
+- Social media sharing
+- WhatsApp sharing
+- Push notifications
+- Analytics services
+- SEO tools
+
+Explain how external API failures will be handled.
+
+## 10. Future Scalability Architecture
+
+Plan the architecture to support future features:
+
+- Mobile application
+- Real-time breaking news
+- Personalized news feed
+- AI-powered news recommendations
+- AI-assisted content translation
+- Local business directory
+- Event ticket booking
+- Sponsored content
+- Multiple Gujarat cities
+- Regional expansion across India
+
+## 11. Final Architecture Deliverables
+
+Provide:
+
+1. Complete high-level system architecture diagram.
+2. Detailed module architecture diagram.
+3. User journey flowchart.
+4. Admin workflow flowchart.
+5. Content publishing flowchart.
+6. Database entity relationship diagram.
+7. API communication flow diagram.
+8. Third-party integration flow diagram.
+9. Deployment architecture diagram.
+10. Complete end-to-end website workflow.
+
+For every diagram, explain how the components interact.
+
+## IMPORTANT RULES
+
+- Focus exclusively on architecture and workflow.
+- Do not generate React.js code.
+- Do not generate Python code.
+- Do not create frontend UI designs.
+- Do not start implementation.
+- Do not skip any major module.
+- Keep the architecture modular, secure, maintainable, and scalable.
+- Prefer a practical architecture suitable for an initial launch with room to grow.
+- Clearly distinguish MVP requirements from future expansion.
+
+First present the complete architecture overview, then explain each module and workflow step by step.

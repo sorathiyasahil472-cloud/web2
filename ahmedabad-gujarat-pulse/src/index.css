@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Inter', 'Noto Sans Gujarati', system-ui, sans-serif;
+  }
+
+  body {
+    background-color: #ffffff;
+    color: #111827;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: 'Newsreader', 'Noto Sans Gujarati', Georgia, serif;
+  }
+}
+
+@layer utilities {
+  .editorial-grid-line {
+    border-color: #e5e7eb;
+  }
+
+  .ticker-mask {
+    mask-image: linear-gradient(to right, transparent, black 2%, black 98%, transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent, black 2%, black 98%, transparent);
+  }
+}
+
+/* Pause ticker smoothly on hover */
+.ticker-track:hover {
+  animation-play-state: paused;
+}
