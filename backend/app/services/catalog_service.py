@@ -228,7 +228,16 @@ class CatalogService:
             )
 
         code = (payload.code or payload.sku).strip()
+        sku = payload.sku.strip()
+        if self.repo.get_product_by_identifier(code) or self.repo.get_product_by_identifier(sku):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"A product with SKU/Code '{sku}' already exists. Please use a unique SKU / Code.",
+            )
+
         slug = _slugify(payload.slug or f"{payload.name}-{code}")
+        if self.repo.get_product_by_identifier(slug):
+            slug = f"{slug}-{uuid.uuid4().hex[:6]}"
         discount_price = payload.discount_price
         if discount_price is None:
             discount_price = (
@@ -240,7 +249,7 @@ class CatalogService:
         product = Product(
             code=code,
             slug=slug,
-            sku=payload.sku.strip(),
+            sku=sku,
             name=payload.name.strip(),
             brand_id=brand.id,
             category_id=category.id,
@@ -271,10 +280,21 @@ class CatalogService:
                 )
             )
 
+        seen_combos = set()
         for variant_in in payload.variants:
+            combo = (variant_in.size.strip().lower(), variant_in.color_name.strip().lower())
+            if combo in seen_combos:
+                continue
+            seen_combos.add(combo)
+            v_sku = variant_in.sku.strip()
+            if self.db.query(ProductVariant).filter(ProductVariant.sku == v_sku).first():
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Variant SKU '{v_sku}' already exists. Please use a unique SKU / Code.",
+                )
             variant = ProductVariant(
                 product_id=product.id,
-                sku=variant_in.sku.strip(),
+                sku=v_sku,
                 size=variant_in.size.strip(),
                 color_name=variant_in.color_name.strip(),
                 color_hex=variant_in.color_hex.strip(),

@@ -124,7 +124,7 @@ ADMIN_PORTAL_HTML = """<!DOCTYPE html>
             <label style="display:flex; gap:0.4rem; align-items:center;"><input style="width:auto;" type="checkbox" id="pNew" checked /> New Arrival</label>
             <label style="display:flex; gap:0.4rem; align-items:center;"><input style="width:auto;" type="checkbox" id="pBest" /> Best Seller</label>
           </div>
-          <button class="btn" type="submit">Create Product</button>
+          <button class="btn" id="createProdBtn" type="submit">Create Product</button>
         </form>
       </section>
 
@@ -327,6 +327,8 @@ ADMIN_PORTAL_HTML = """<!DOCTYPE html>
 
     async function createProduct(e) {
       e.preventDefault();
+      const btn = document.getElementById('createProdBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Creating...'; }
       try {
         let imageUrl = document.getElementById('pImageUrl').value.trim();
         const fileInput = document.getElementById('pImageFile');
@@ -335,10 +337,10 @@ ADMIN_PORTAL_HTML = """<!DOCTYPE html>
           fd.append('file', fileInput.files[0]);
           fd.append('folder', 'products');
           const up = await apiFetch('/uploads/image', { method: 'POST', body: fd });
-          imageUrl = up.url;
+          imageUrl = up.url && up.url.startsWith('/') ? (window.location.origin + up.url) : up.url;
         }
         const sku = document.getElementById('pSku').value.trim();
-        const sizes = document.getElementById('pSizes').value.split(',').map(s => s.trim()).filter(Boolean);
+        const sizes = Array.from(new Set(document.getElementById('pSizes').value.split(',').map(s => s.trim()).filter(Boolean)));
         const colorName = document.getElementById('pColor').value.trim();
         const colorHex = document.getElementById('pColorHex').value.trim();
         const stockQty = Number(document.getElementById('pStock').value);
@@ -374,6 +376,9 @@ ADMIN_PORTAL_HTML = """<!DOCTYPE html>
         notify('Created product ' + sku);
         await loadAll();
       } catch (err) { notify(err.message, true); }
+      finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Create Product'; }
+      }
     }
 
     async function saveInventory(variantId) {
