@@ -85,6 +85,16 @@ def create_app() -> FastAPI:
     ):
         app.include_router(router_module.router, prefix=api_prefix)
 
+    @app.get("/", tags=["Root"])
+    def root():
+        return {
+            "service": settings.APP_NAME,
+            "status": "ok",
+            "docs": "/docs",
+            "health": "/health",
+            "api_v1": api_prefix,
+        }
+
     @app.get("/health", tags=["Health"])
     def health_check():
         db_ok = False
