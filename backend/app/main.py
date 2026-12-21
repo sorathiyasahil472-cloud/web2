@@ -12,6 +12,7 @@ from app.middleware.rate_limit import RateLimitMiddleware
 from app.routers import (
     addresses,
     admin,
+    admin_portal,
     auth,
     brands,
     cart,
@@ -84,6 +85,8 @@ def create_app() -> FastAPI:
         uploads,
     ):
         app.include_router(router_module.router, prefix=api_prefix)
+
+    app.include_router(admin_portal.router)
 
     @app.get("/", tags=["Root"])
     def root():

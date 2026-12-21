@@ -334,6 +334,13 @@ class CatalogService:
         for field, value in data.items():
             setattr(product, field, value)
 
+        if ("regular_price" in data or "discount_percent" in data) and "discount_price" not in data:
+            product.discount_price = (
+                product.regular_price
+                * (Decimal("100") - Decimal(product.discount_percent or 0))
+                / Decimal("100")
+            ).quantize(Decimal("0.01"))
+
         self.db.commit()
         updated = self.repo.get_product_by_identifier(str(product.id))
         return serialize_product(updated)
