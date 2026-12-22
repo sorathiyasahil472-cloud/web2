@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { extractApiError } from '../services/apiClient';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -8,15 +9,24 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) {
       setError('Please enter both your email address and password.');
       return;
     }
-    login({ email: email.trim() });
-    navigate('/profile');
+    setSubmitting(true);
+    setError('');
+    try {
+      await login({ email: email.trim(), password });
+      navigate('/profile');
+    } catch (err) {
+      setError(extractApiError(err, 'Invalid email or password.'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -30,7 +40,7 @@ export default function LoginPage() {
         </h1>
         <p className="mt-2 text-xs text-gray-600">
           Access your saved stories, city desk preferences, and morning
-          briefings. (Frontend demo session)
+          briefings.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -78,9 +88,10 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            className="w-full bg-gray-950 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-pulse-red"
+            disabled={submitting}
+            className="w-full bg-gray-950 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-pulse-red disabled:opacity-60"
           >
-            Log In
+            {submitting ? 'Signing In...' : 'Log In'}
           </button>
         </form>
 

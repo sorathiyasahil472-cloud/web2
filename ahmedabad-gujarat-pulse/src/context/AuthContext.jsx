@@ -1,13 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { USE_MOCK_DATA } from '../services/apiClient';
+import { authService } from '../services/authService';
 
 const AuthContext = createContext(null);
 const SESSION_KEY = 'agp_auth_session';
 const SAVED_KEY = 'agp_saved_articles';
 
-const DEFAULT_SAVED_IDS = [
-  'ahm-riverfront-phase3-metro-link',
-  'sindhu-bhavan-specialty-coffee-wave',
-];
+const DEFAULT_SAVED_IDS = USE_MOCK_DATA
+  ? [
+      'ahm-riverfront-phase3-metro-link',
+      'sindhu-bhavan-specialty-coffee-wave',
+    ]
+  : [];
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
@@ -41,57 +45,93 @@ export function AuthProvider({ children }) {
   }, [user]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(SAVED_KEY, JSON.stringify(savedArticleIds));
-    } catch {
-      // Ignore storage error
+    if (USE_MOCK_DATA || !user) {
+      try {
+        localStorage.setItem(SAVED_KEY, JSON.stringify(savedArticleIds));
+      } catch {
+        // Ignore storage error
+      }
     }
-  }, [savedArticleIds]);
+  }, [savedArticleIds, user]);
 
-  const login = useCallback(({ email, name }) => {
-    const derivedName = name || email.split('@')[0].replace(/[._-]/g, ' ');
-    const nextUser = {
-      id: `usr_${Date.now()}`,
-      name: derivedName.charAt(0).toUpperCase() + derivedName.slice(1),
-      email,
-      city: 'Ahmedabad',
-      preferredLanguage: 'en',
-      joinedAt: '2026-12-18',
-      token: 'demo-jwt-placeholder',
+  useEffect(() => {
+    let active = true;
+    async function syncBookmarks() {
+      if (USE_MOCK_DATA || !user) return;
+      try {
+        const res = await authService.getBookmarks();
+        if (active && res?.articleIds) {
+          setSavedArticleIds(res.articleIds);
+        }
+      } catch {
+        // Keep current state if backend unavailable
+      }
+    }
+    syncBookmarks();
+    return () => {
+      active = false;
     };
-    setUser(nextUser);
-    return nextUser;
+  }, [user]);
+
+  const login = useCallback(async ({ email, password }) => {
+    const loggedIn = await authService.login({ email, password });
+    setUser(loggedIn);
+    return loggedIn;
   }, []);
 
-  const register = useCallback(({ name, email, city = 'Ahmedabad' }) => {
-    const nextUser = {
-      id: `usr_${Date.now()}`,
-      name,
-      email,
-      city,
-      preferredLanguage: 'en',
-      joinedAt: new Date().toISOString().slice(0, 10),
-      token: 'demo-jwt-placeholder',
-    };
-    setUser(nextUser);
-    return nextUser;
+  const register = useCallback(async ({ name, email, password, city = 'Ahmedabad' }) => {
+    const created = await authService.register({ name, email, password, city });
+    setUser(created);
+    return created;
   }, []);
 
-  const logout = useCallback(() => {
-    setUser(null);
-  }, []);
+  const logout = useCallback(async () => {
+    try {
+      if (!USE_MOCK_DATA && user) {
+        await authService.logout();
+      }
+    } catch {
+      // Ignore logout network error
+    } finally {
+      setUser(null);
+      if (!USE_MOCK_DATA) setSavedArticleIds([]);
+    }
+  }, [user]);
 
-  const updateProfile = useCallback((updates) => {
+  const updateProfile = useCallback(async (updates) => {
+    if (!USE_MOCK_DATA) {
+      const updated = await authService.updateProfile(updates);
+      setUser((prev) => (prev ? { ...prev, ...updated } : prev));
+      return updated;
+    }
     setUser((prev) => (prev ? { ...prev, ...updates } : prev));
+    return updates;
   }, []);
 
-  const toggleBookmark = useCallback((articleId) => {
-    setSavedArticleIds((prev) =>
-      prev.includes(articleId)
-        ? prev.filter((id) => id !== articleId)
-        : [articleId, ...prev]
-    );
-  }, []);
+  const toggleBookmark = useCallback(
+    async (articleId) => {
+      const already = savedArticleIds.includes(articleId);
+      if (!USE_MOCK_DATA && user) {
+        try {
+          const res = already
+            ? await authService.removeBookmark(articleId)
+            : await authService.addBookmark(articleId);
+          if (res?.articleIds) {
+            setSavedArticleIds(res.articleIds);
+            return;
+          }
+        } catch {
+          // Fall through to local update
+        }
+      }
+      setSavedArticleIds((prev) =>
+        prev.includes(articleId)
+          ? prev.filter((id) => id !== articleId)
+          : [articleId, ...prev]
+      );
+    },
+    [savedArticleIds, user]
+  );
 
   const isBookmarked = useCallback(
     (articleId) => savedArticleIds.includes(articleId),

@@ -1,4 +1,4 @@
-import apiClient from './apiClient';
+import apiClient, { USE_MOCK_DATA } from './apiClient';
 import { ARTICLES } from '../data/articles';
 import {
   CAFES_DATA,
@@ -7,16 +7,16 @@ import {
   STUDENT_UPDATES,
 } from '../data/lifestyle';
 
-const USE_MOCK = import.meta.env.VITE_USE_MOCK_DATA !== 'false';
-
 /**
- * News & civic data service with FastAPI-ready endpoints and local mock fallback.
+ * News & civic data service wired to FastAPI /api/v1 with optional mock fallback.
  */
 export const newsService = {
   async getArticles(params = {}) {
-    if (!USE_MOCK) {
-      const { data } = await apiClient.get('/articles', { params });
-      return data;
+    if (!USE_MOCK_DATA) {
+      const { data } = await apiClient.get('/articles', {
+        params: { page: 1, page_size: 50, ...params },
+      });
+      return Array.isArray(data) ? data : data?.items || [];
     }
 
     let list = [...ARTICLES];
@@ -33,9 +33,11 @@ export const newsService = {
     return list;
   },
 
-  async getArticleBySlugOrId(idOrSlug) {
-    if (!USE_MOCK) {
-      const { data } = await apiClient.get(`/articles/${idOrSlug}`);
+  async getArticleBySlugOrId(idOrSlug, lang = 'en') {
+    if (!USE_MOCK_DATA) {
+      const { data } = await apiClient.get(`/articles/${idOrSlug}`, {
+        params: { lang },
+      });
       return data;
     }
     return (
@@ -43,40 +45,64 @@ export const newsService = {
     );
   },
 
-  async getEvents() {
-    if (!USE_MOCK) {
-      const { data } = await apiClient.get('/events');
-      return data;
+  async getRelatedArticles(idOrSlug, lang = 'en', limit = 3) {
+    if (!USE_MOCK_DATA) {
+      const { data } = await apiClient.get(`/articles/${idOrSlug}/related`, {
+        params: { lang, limit },
+      });
+      return Array.isArray(data) ? data : [];
+    }
+    return [];
+  },
+
+  async getEvents(params = {}) {
+    if (!USE_MOCK_DATA) {
+      const { data } = await apiClient.get('/events', { params });
+      return Array.isArray(data) ? data : [];
     }
     return EVENTS_DATA;
   },
 
-  async getCafes() {
-    if (!USE_MOCK) {
-      const { data } = await apiClient.get('/cafes');
-      return data;
+  async getCafes(params = {}) {
+    if (!USE_MOCK_DATA) {
+      const { data } = await apiClient.get('/businesses', { params });
+      return Array.isArray(data) ? data : [];
     }
     return CAFES_DATA;
   },
 
   async getStudentUpdates() {
-    if (!USE_MOCK) {
-      const { data } = await apiClient.get('/student-updates');
-      return data;
+    if (!USE_MOCK_DATA) {
+      const { data } = await apiClient.get('/articles', {
+        params: { category: 'Student Life', page: 1, page_size: 12 },
+      });
+      const items = Array.isArray(data) ? data : data?.items || [];
+      if (items.length > 0) {
+        return items.map((item) => ({
+          id: item.id,
+          tag: item.tags?.[0] || 'Campus',
+          institution: item.author?.desk || 'University Desk',
+          title: item.localizedHeadline || item.headline?.en || '',
+          deadline: 'Active Notice',
+          city: item.city || 'Ahmedabad',
+          summary: item.localizedSummary || item.summary?.en || '',
+        }));
+      }
+      return [];
     }
     return STUDENT_UPDATES;
   },
 
   async getCivicWidgets() {
-    if (!USE_MOCK) {
-      const { data } = await apiClient.get('/civic/widgets');
+    if (!USE_MOCK_DATA) {
+      const { data } = await apiClient.get('/traffic/civic-widgets');
       return data;
     }
     return CIVIC_WIDGETS_DEMO;
   },
 
   async subscribeNewsletter(email) {
-    if (!USE_MOCK) {
+    if (!USE_MOCK_DATA) {
       const { data } = await apiClient.post('/newsletter/subscribe', { email });
       return data;
     }

@@ -8,7 +8,9 @@ export default function SavedArticlesPage() {
   const { savedArticleIds } = useAuth();
   const { articles } = useNews();
 
-  const savedArticles = articles.filter((a) => savedArticleIds.includes(a.id));
+  const savedArticles = articles.filter(
+    (a) => savedArticleIds.includes(a.id) || savedArticleIds.includes(a.slug)
+  );
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">

@@ -40,9 +40,13 @@ export default function UserProfilePage() {
     );
   }
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    updateProfile({ name: name.trim() || user.name, city });
+    await updateProfile({
+      full_name: name.trim() || user.name,
+      city,
+      preferred_language: language,
+    });
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
   };

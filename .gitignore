@@ -8,11 +8,16 @@ dist
 # Local Netlify folder
 .netlify
 
-# Python backend
+# Python backends
+.venv
 backend/.venv
 backend/.env
 backend/uploads/*
 !backend/uploads/.gitkeep
+ahmedabad-gujarat-pulse/backend/.venv
+ahmedabad-gujarat-pulse/backend/.env
+ahmedabad-gujarat-pulse/backend/uploads/*
+!ahmedabad-gujarat-pulse/backend/uploads/.gitkeep
 __pycache__/
 *.py[cod]
 .pytest_cache/

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { GUJARAT_CITIES } from '../data/navigation';
 import { useAuth } from '../context/AuthContext';
+import { extractApiError } from '../services/apiClient';
 
 export default function RegistrationPage() {
   const { register } = useAuth();
@@ -13,19 +14,29 @@ export default function RegistrationPage() {
     password: '',
   });
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.name.trim() || !form.email.includes('@') || form.password.length < 6) {
       setError('Enter your name, a valid email, and a password of at least 6 characters.');
       return;
     }
-    register({
-      name: form.name.trim(),
-      email: form.email.trim(),
-      city: form.city,
-    });
-    navigate('/profile');
+    setSubmitting(true);
+    setError('');
+    try {
+      await register({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        city: form.city,
+        password: form.password,
+      });
+      navigate('/profile');
+    } catch (err) {
+      setError(extractApiError(err, 'Unable to create account.'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -128,9 +139,10 @@ export default function RegistrationPage() {
 
           <button
             type="submit"
-            className="w-full bg-pulse-red py-2.5 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-pulse-redDark"
+            disabled={submitting}
+            className="w-full bg-pulse-red py-2.5 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-pulse-redDark disabled:opacity-60"
           >
-            Create Account
+            {submitting ? 'Creating Account...' : 'Create Account'}
           </button>
         </form>
 

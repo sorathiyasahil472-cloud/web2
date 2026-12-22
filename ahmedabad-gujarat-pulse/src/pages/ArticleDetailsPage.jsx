@@ -17,21 +17,41 @@ import { useLanguage } from '../context/LanguageContext';
 import { useNews } from '../context/NewsContext';
 import { formatEditorialDate } from '../utils/dateFormatter';
 import { handleImageError } from '../utils/imageFallback';
+import { newsService } from '../services/newsService';
+import { USE_MOCK_DATA } from '../services/apiClient';
 
 export default function ArticleDetailsPage() {
   const { slug } = useParams();
   const { articles } = useNews();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { isBookmarked, toggleBookmark } = useAuth();
   const [copied, setCopied] = useState(false);
+  const [remoteArticle, setRemoteArticle] = useState(null);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [slug]);
 
+  useEffect(() => {
+    let active = true;
+    async function fetchDetail() {
+      if (USE_MOCK_DATA || !slug) return;
+      try {
+        const fetched = await newsService.getArticleBySlugOrId(slug, language);
+        if (active && fetched) setRemoteArticle(fetched);
+      } catch {
+        // Fallback to context article if direct fetch fails
+      }
+    }
+    fetchDetail();
+    return () => {
+      active = false;
+    };
+  }, [slug, language]);
+
   const article = useMemo(
-    () => articles.find((a) => a.slug === slug || a.id === slug),
-    [articles, slug]
+    () => remoteArticle || articles.find((a) => a.slug === slug || a.id === slug),
+    [remoteArticle, articles, slug]
   );
 
   if (!article) {

@@ -13,14 +13,16 @@ export function NewsProvider({ children }) {
   const [studentUpdates, setStudentUpdates] = useState([]);
   const [civicWidgets, setCivicWidgets] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
     async function loadAll() {
       setLoading(true);
+      setError('');
       try {
         const [arts, evts, cafeList, stuList, widgets] = await Promise.all([
-          newsService.getArticles(),
+          newsService.getArticles({ lang: language }),
           newsService.getEvents(),
           newsService.getCafes(),
           newsService.getStudentUpdates(),
@@ -32,6 +34,8 @@ export function NewsProvider({ children }) {
         setCafes(cafeList);
         setStudentUpdates(stuList);
         setCivicWidgets(widgets);
+      } catch (err) {
+        if (active) setError(err?.message || 'Unable to load newsroom data.');
       } finally {
         if (active) setLoading(false);
       }
@@ -40,7 +44,7 @@ export function NewsProvider({ children }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [language]);
 
   const localizedArticles = useMemo(
     () =>
@@ -115,6 +119,7 @@ export function NewsProvider({ children }) {
         studentUpdates,
         civicWidgets,
         loading,
+        error,
         filterArticles,
       }}
     >
