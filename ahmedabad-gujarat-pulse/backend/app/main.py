@@ -11,6 +11,7 @@ from app.middleware.error_handler import register_exception_handlers
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.routers import (
     admin,
+    admin_portal,
     advertisements,
     analytics,
     articles,
@@ -91,6 +92,8 @@ def create_app() -> FastAPI:
         newsletter,
     ):
         app.include_router(router_mod.router, prefix=prefix)
+
+    app.include_router(admin_portal.router)
 
     @app.get("/", tags=["Root"])
     def root():
