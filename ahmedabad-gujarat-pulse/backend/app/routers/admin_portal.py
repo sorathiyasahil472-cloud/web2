@@ -11,6 +11,7 @@ PULSE_ADMIN_HTML = """<!DOCTYPE html>
   <title>Ahmedabad &amp; Gujarat Pulse — Admin Newsroom Console</title>
   <style>
     :root {
+      color-scheme: dark;
       --bg: #0f1014; --surface: #171921; --border: #2a2d3a;
       --ink: #f4f4f6; --muted: #9ca3af; --red: #dc2626; --ok: #22c55e; --accent: #ffffff;
     }
@@ -27,6 +28,8 @@ PULSE_ADMIN_HTML = """<!DOCTYPE html>
     .stat strong { display:block; font-size: 1.55rem; margin-top: 0.35rem; }
     label { display:block; font-size: 0.72rem; color: var(--muted); margin-bottom: 0.35rem; text-transform: uppercase; letter-spacing: 0.06em; }
     input, select, textarea { width: 100%; padding: 0.6rem 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--ink); font-size: 0.875rem; }
+    select { background-color: #0f1014; color: #f4f4f6; cursor: pointer; }
+    select option { background-color: #171921; color: #f4f4f6; }
     .form-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; }
     .btn { padding: 0.6rem 1rem; border-radius: 6px; border: 1px solid var(--border); background: var(--accent); color: #000; font-weight: 600; cursor: pointer; font-size: 0.8125rem; }
     .btn-red { background: var(--red); color: #fff; border-color: var(--red); }
@@ -84,12 +87,15 @@ PULSE_ADMIN_HTML = """<!DOCTYPE html>
       </div>
 
       <section id="tab-addArticle" class="card">
-        <h3 style="margin-top:0;">Publish / Create Multilingual Article</h3>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+          <h3 style="margin:0;">Publish / Create Multilingual Article</h3>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="loadLookups()">Reload Categories &amp; Cities</button>
+        </div>
         <form id="articleForm" onsubmit="createArticle(event)">
           <div class="form-grid">
             <div><label>Headline (English)</label><input id="aTitle" required placeholder="AMC Opens New Riverfront Promenade..." /></div>
-            <div><label>Category</label><select id="aCategory" required></select></div>
-            <div><label>City / Bureau</label><select id="aLocation" required></select></div>
+            <div><label>Category</label><select id="aCategory" required><option value="">Loading categories...</option></select></div>
+            <div><label>City / Bureau</label><select id="aLocation" required><option value="">Loading cities...</option></select></div>
             <div><label>Primary Language</label>
               <select id="aLang"><option value="en">English (en)</option><option value="gu">Gujarati (gu)</option><option value="hinglish">Hinglish</option></select>
             </div>
@@ -248,8 +254,20 @@ PULSE_ADMIN_HTML = """<!DOCTYPE html>
       }
       const res = await fetch(API + path, { ...opts, headers });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || 'Request failed (' + res.status + ')');
+      if (!res.ok) {
+        const err = new Error(data.detail || 'Request failed (' + res.status + ')');
+        err.status = res.status;
+        throw err;
+      }
       return data;
+    }
+
+    function escapeHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
     async function uploadOptional(fileInputId, fallbackUrlId, folder) {
@@ -287,12 +305,20 @@ PULSE_ADMIN_HTML = """<!DOCTYPE html>
       }
     }
 
-    function logout() {
+    function logout(message = '') {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(EMAIL_KEY);
       document.getElementById('dashboard').style.display = 'none';
       document.getElementById('userBar').style.display = 'none';
       document.getElementById('loginCard').style.display = 'block';
+      const msg = document.getElementById('loginMsg');
+      if (message) {
+        msg.className = 'msg err';
+        msg.textContent = message;
+      } else {
+        msg.className = 'msg';
+        msg.textContent = '';
+      }
     }
 
     function switchTab(name, btn) {
@@ -302,26 +328,70 @@ PULSE_ADMIN_HTML = """<!DOCTYPE html>
       btn.classList.add('active');
     }
 
+    async function loadLookups() {
+      const [catsRes, locsRes] = await Promise.allSettled([
+        apiFetch('/categories'),
+        apiFetch('/locations/cities'),
+      ]);
+      const aCat = document.getElementById('aCategory');
+      const aLoc = document.getElementById('aLocation');
+      const eLoc = document.getElementById('eLocation');
+
+      if (catsRes.status === 'fulfilled' && Array.isArray(catsRes.value) && catsRes.value.length) {
+        const prevCat = aCat.value;
+        aCat.innerHTML = catsRes.value.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+        if (prevCat && [...aCat.options].some(o => o.value === prevCat)) aCat.value = prevCat;
+        document.getElementById('catsBody').innerHTML = catsRes.value.map(c => `
+          <tr><td>${escapeHtml(c.name)}</td><td>${escapeHtml(c.slug)}</td><td>${c.is_active ? 'Active' : 'Inactive'}</td></tr>
+        `).join('');
+      } else {
+        aCat.innerHTML = '<option value="">Unable to load categories</option>';
+        notify('Could not load categories: ' + (catsRes.reason?.message || 'Empty list'), true);
+      }
+
+      if (locsRes.status === 'fulfilled' && Array.isArray(locsRes.value) && locsRes.value.length) {
+        const prevLoc = aLoc.value;
+        const locOpts = locsRes.value.map(l => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.city_name)}</option>`).join('');
+        aLoc.innerHTML = locOpts;
+        eLoc.innerHTML = locOpts;
+        if (prevLoc && [...aLoc.options].some(o => o.value === prevLoc)) aLoc.value = prevLoc;
+      } else {
+        const fallback = '<option value="">Unable to load cities</option>';
+        aLoc.innerHTML = fallback;
+        eLoc.innerHTML = fallback;
+        notify('Could not load cities: ' + (locsRes.reason?.message || 'Empty list'), true);
+      }
+    }
+
     async function showDashboard() {
       document.getElementById('loginCard').style.display = 'none';
       document.getElementById('dashboard').style.display = 'block';
       document.getElementById('userBar').style.display = 'flex';
       document.getElementById('adminIdentity').textContent = localStorage.getItem(EMAIL_KEY) || '';
-      await loadAll();
+      await loadLookups();
+      await loadAll(false);
     }
 
-    async function loadAll() {
-      try {
-        const [stats, arts, cats, locs, ads, evts, biz] = await Promise.all([
-          apiFetch('/admin/stats'),
-          apiFetch('/admin/articles?page=1&page_size=100'),
-          apiFetch('/categories'),
-          apiFetch('/locations/cities'),
-          apiFetch('/advertisements'),
-          apiFetch('/events'),
-          apiFetch('/businesses'),
-        ]);
+    async function loadAll(reloadLookups = true) {
+      if (reloadLookups) await loadLookups();
+      const [statsRes, artsRes, adsRes, evtsRes, bizRes] = await Promise.allSettled([
+        apiFetch('/admin/stats'),
+        apiFetch('/admin/articles?page=1&page_size=100'),
+        apiFetch('/advertisements'),
+        apiFetch('/events'),
+        apiFetch('/businesses'),
+      ]);
 
+      const authErr = [statsRes, artsRes].find(
+        r => r.status === 'rejected' && (r.reason?.status === 401 || r.reason?.status === 403)
+      );
+      if (authErr) {
+        logout(authErr.reason?.message || 'Session expired. Please sign in again.');
+        return;
+      }
+
+      if (statsRes.status === 'fulfilled') {
+        const stats = statsRes.value;
         document.getElementById('statsGrid').innerHTML = [
           ['Total Articles', stats.totalArticles],
           ['Published', stats.publishedArticles],
@@ -330,54 +400,52 @@ PULSE_ADMIN_HTML = """<!DOCTYPE html>
           ['Businesses', stats.totalBusinesses],
           ['Article Views', stats.totalArticleViews],
         ].map(([k, v]) => `<div class="stat"><span>${k}</span><strong>${v}</strong></div>`).join('');
+      } else {
+        notify(statsRes.reason?.message || 'Failed to load dashboard stats', true);
+      }
 
-        const catOpts = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
-        const locOpts = locs.map(l => `<option value="${l.id}">${l.city_name}</option>`).join('');
-        document.getElementById('aCategory').innerHTML = catOpts;
-        document.getElementById('aLocation').innerHTML = locOpts;
-        document.getElementById('eLocation').innerHTML = locOpts;
-
+      if (artsRes.status === 'fulfilled') {
+        const arts = artsRes.value;
         document.getElementById('articlesBody').innerHTML = (arts.items || []).map(a => `
           <tr>
-            <td><strong>${a.headline?.en || a.localizedHeadline}</strong></td>
-            <td>${a.category}</td>
-            <td>${a.city}</td>
-            <td>${a.status}</td>
+            <td><strong>${escapeHtml(a.headline?.en || a.localizedHeadline)}</strong></td>
+            <td>${escapeHtml(a.category)}</td>
+            <td>${escapeHtml(a.city)}</td>
+            <td>${escapeHtml(a.status)}</td>
             <td>${a.isBreaking ? 'Breaking ' : ''}${a.isFeaturedHero ? 'Featured' : ''}</td>
             <td style="white-space:nowrap;">
-              ${a.status !== 'Published' ? `<button class="btn btn-sm" onclick="publishArticle('${a.id}')">Publish</button>` : `<button class="btn btn-ghost btn-sm" onclick="archiveArticle('${a.id}')">Archive</button>`}
-              <button class="btn btn-red btn-sm" onclick="deleteArticle('${a.id}')">Delete</button>
+              ${a.status !== 'Published' ? `<button class="btn btn-sm" onclick="publishArticle('${escapeHtml(a.id)}')">Publish</button>` : `<button class="btn btn-ghost btn-sm" onclick="archiveArticle('${escapeHtml(a.id)}')">Archive</button>`}
+              <button class="btn btn-red btn-sm" onclick="deleteArticle('${escapeHtml(a.id)}')">Delete</button>
             </td>
           </tr>
         `).join('');
+      }
 
-        document.getElementById('adsBody').innerHTML = ads.map(ad => `
+      if (adsRes.status === 'fulfilled') {
+        document.getElementById('adsBody').innerHTML = adsRes.value.map(ad => `
           <tr>
-            <td>${ad.title}</td><td>${ad.advertiser_name}</td><td>${ad.placement}</td><td>${ad.start_date} → ${ad.end_date}</td>
-            <td><button class="btn btn-red btn-sm" onclick="deleteAd('${ad.id}')">Delete</button></td>
+            <td>${escapeHtml(ad.title)}</td><td>${escapeHtml(ad.advertiser_name)}</td><td>${escapeHtml(ad.placement)}</td><td>${escapeHtml(ad.start_date)} → ${escapeHtml(ad.end_date)}</td>
+            <td><button class="btn btn-red btn-sm" onclick="deleteAd('${escapeHtml(ad.id)}')">Delete</button></td>
           </tr>
         `).join('');
+      }
 
-        document.getElementById('eventsBody').innerHTML = evts.map(ev => `
+      if (evtsRes.status === 'fulfilled') {
+        document.getElementById('eventsBody').innerHTML = evtsRes.value.map(ev => `
           <tr>
-            <td>${ev.title}</td><td>${ev.type}</td><td>${ev.city}</td><td>${ev.date}</td>
-            <td><button class="btn btn-red btn-sm" onclick="deleteEvent('${ev.id}')">Delete</button></td>
+            <td>${escapeHtml(ev.title)}</td><td>${escapeHtml(ev.type)}</td><td>${escapeHtml(ev.city)}</td><td>${escapeHtml(ev.date)}</td>
+            <td><button class="btn btn-red btn-sm" onclick="deleteEvent('${escapeHtml(ev.id)}')">Delete</button></td>
           </tr>
         `).join('');
+      }
 
-        document.getElementById('bizBody').innerHTML = biz.map(b => `
+      if (bizRes.status === 'fulfilled') {
+        document.getElementById('bizBody').innerHTML = bizRes.value.map(b => `
           <tr>
-            <td>${b.name}</td><td>${b.category}</td><td>${b.city}</td><td>${b.neighborhood}</td>
-            <td><button class="btn btn-red btn-sm" onclick="deleteBusiness('${b.id}')">Delete</button></td>
+            <td>${escapeHtml(b.name)}</td><td>${escapeHtml(b.category)}</td><td>${escapeHtml(b.city)}</td><td>${escapeHtml(b.neighborhood)}</td>
+            <td><button class="btn btn-red btn-sm" onclick="deleteBusiness('${escapeHtml(b.id)}')">Delete</button></td>
           </tr>
         `).join('');
-
-        document.getElementById('catsBody').innerHTML = cats.map(c => `
-          <tr><td>${c.name}</td><td>${c.slug}</td><td>${c.is_active ? 'Active' : 'Inactive'}</td></tr>
-        `).join('');
-      } catch (err) {
-        notify(err.message, true);
-        if (err.message.includes('401') || err.message.includes('403')) logout();
       }
     }
 
