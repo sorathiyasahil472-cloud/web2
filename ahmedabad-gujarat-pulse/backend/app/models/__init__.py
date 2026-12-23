@@ -2,6 +2,15 @@
 
 from app.models.advertisement import Advertisement
 from app.models.article import Article, ArticleTranslation, ArticleView
+from app.models.automation import (
+    AutomatedFetchJob,
+    AutomationSetting,
+    ImportedArticle,
+    NewsApprovalHistory,
+    NewsPublicationHistory,
+    NewsSource,
+    NewsSourceAttribution,
+)
 from app.models.bookmark import Bookmark
 from app.models.business import Business
 from app.models.category import Category

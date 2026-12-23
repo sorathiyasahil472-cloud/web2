@@ -11,6 +11,26 @@ import {
  * News & civic data service wired to FastAPI /api/v1 with optional mock fallback.
  */
 export const newsService = {
+  async getArticlesPaged(params = {}) {
+    if (!USE_MOCK_DATA) {
+      const { data } = await apiClient.get('/articles', {
+        params: { page: 1, page_size: 24, ...params },
+      });
+      if (Array.isArray(data)) {
+        return { items: data, total: data.length, page: 1, total_pages: 1 };
+      }
+      return {
+        items: data?.items || [],
+        total: data?.total ?? (data?.items?.length || 0),
+        page: data?.page ?? 1,
+        total_pages: data?.total_pages ?? 1,
+      };
+    }
+
+    const items = await this.getArticles(params);
+    return { items, total: items.length, page: 1, total_pages: 1 };
+  },
+
   async getArticles(params = {}) {
     if (!USE_MOCK_DATA) {
       const { data } = await apiClient.get('/articles', {

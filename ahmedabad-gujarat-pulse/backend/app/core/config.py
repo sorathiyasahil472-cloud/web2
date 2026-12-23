@@ -67,6 +67,15 @@ class Settings(BaseSettings):
     RATE_LIMIT_AUTH_PER_MINUTE: int = 20
     RATE_LIMIT_DEFAULT_PER_MINUTE: int = 120
 
+    # Automated News System settings
+    ENABLE_NEWS_SCHEDULER: bool = True
+    SCHEDULER_TICK_SECONDS: int = 300
+    DEFAULT_FETCH_INTERVAL_MINUTES: int = 45
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-4o-mini"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.0-flash"
+
     @field_validator("DATABASE_URL", "TEST_DATABASE_URL", mode="before")
     @classmethod
     def normalize_db_urls(cls, value: str) -> str:

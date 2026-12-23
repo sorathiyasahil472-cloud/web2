@@ -112,6 +112,11 @@ export default function NewsCard({ article, variant = 'default' }) {
           <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-gray-600">
             {article.localizedSummary}
           </p>
+          {article.sourceName && (
+            <p className="mt-1.5 text-[11px] font-medium text-gray-500">
+              Source: {article.sourceName}
+            </p>
+          )}
         </div>
 
         <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3">

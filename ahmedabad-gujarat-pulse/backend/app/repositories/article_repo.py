@@ -50,6 +50,7 @@ class ArticleRepository:
         status_filter: Optional[str] = "Published",
         is_breaking: Optional[bool] = None,
         is_featured: Optional[bool] = None,
+        is_automated: Optional[bool] = None,
         sort: str = "latest",
         page: int = 1,
         page_size: int = 24,
@@ -58,6 +59,9 @@ class ArticleRepository:
 
         if status_filter:
             stmt = stmt.where(Article.status == status_filter)
+
+        if is_automated is not None:
+            stmt = stmt.where(Article.is_automated.is_(is_automated))
 
         if category:
             stmt = stmt.where(

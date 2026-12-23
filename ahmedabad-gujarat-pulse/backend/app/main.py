@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.core.database import check_db_connection
 from app.middleware.error_handler import register_exception_handlers
 from app.middleware.rate_limit import RateLimitMiddleware
+from app.services.scheduler_service import start_news_scheduler, stop_news_scheduler
 from app.routers import (
     admin,
     admin_portal,
@@ -16,6 +17,7 @@ from app.routers import (
     analytics,
     articles,
     auth,
+    automation,
     bookmarks,
     businesses,
     categories,
@@ -41,7 +43,11 @@ logger = logging.getLogger("ahmedabad_gujarat_pulse")
 async def lifespan(app: FastAPI):
     settings.upload_path.mkdir(parents=True, exist_ok=True)
     logger.info("Starting %s (%s)", settings.APP_NAME, settings.APP_ENV)
-    yield
+    start_news_scheduler()
+    try:
+        yield
+    finally:
+        stop_news_scheduler()
 
 
 def create_app() -> FastAPI:
@@ -87,6 +93,7 @@ def create_app() -> FastAPI:
         advertisements,
         admin,
         analytics,
+        automation,
         weather,
         traffic,
         newsletter,

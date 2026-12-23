@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.article import Article, ArticleTranslation, ArticleView
+from app.models.automation import NewsApprovalHistory, NewsPublicationHistory, NewsSourceAttribution
 from app.models.notification import Notification
 from app.models.tag import ArticleTag, Tag
 from app.models.user import User
@@ -41,6 +42,7 @@ class ArticleService:
         status_filter: Optional[str] = "Published",
         is_breaking: Optional[bool] = None,
         is_featured: Optional[bool] = None,
+        is_automated: Optional[bool] = None,
         sort: str = "latest",
         page: int = 1,
         page_size: int = 24,
@@ -54,6 +56,7 @@ class ArticleService:
             status_filter=status_filter,
             is_breaking=is_breaking,
             is_featured=is_featured,
+            is_automated=is_automated,
             sort=sort,
             page=page,
             page_size=page_size,
@@ -115,7 +118,7 @@ class ArticleService:
         if self.repo.get_by_identifier(slug):
             slug = f"{slug}-{uuid.uuid4().hex[:6]}"
 
-        published_at = (
+        published_at = payload.published_at or (
             datetime.now(timezone.utc) if desired_status == "Published" else None
         )
 
@@ -140,9 +143,47 @@ class ArticleService:
             is_featured=payload.is_featured,
             published_at=published_at,
             scheduled_for=payload.scheduled_for,
+            is_automated=False,
+            publishing_mode="manual",
+            manual_author_name=(payload.author_name or "").strip() or None,
+            source_name=(payload.source_name or "").strip() or None,
+            source_url=(payload.source_url or "").strip() or None,
+            seo_title=(payload.seo_title or "").strip() or None,
+            seo_description=(payload.seo_description or "").strip() or None,
         )
         self.db.add(article)
         self.db.flush()
+
+        self.db.add(
+            NewsApprovalHistory(
+                article_id=article.id,
+                actor_id=author.id,
+                previous_status=None,
+                new_status=desired_status,
+                action="published" if desired_status == "Published" else ("scheduled" if desired_status == "Scheduled" else "draft_saved"),
+                note="Created manually via editorial desk",
+            )
+        )
+        if desired_status == "Published":
+            self.db.add(
+                NewsPublicationHistory(
+                    article_id=article.id,
+                    published_by_id=author.id,
+                    publishing_mode="manual",
+                    channel="manual",
+                    source_name=article.source_name or "Ahmedabad & Gujarat Pulse",
+                    published_at=published_at or datetime.now(timezone.utc),
+                )
+            )
+        if article.source_name and article.source_url:
+            self.db.add(
+                NewsSourceAttribution(
+                    article_id=article.id,
+                    source_name=article.source_name,
+                    original_article_url=article.source_url,
+                    attribution_text=f"Source: {article.source_name}",
+                )
+            )
 
         # Ensure primary language translation exists alongside explicit translations
         translations_in = dict(payload.translations)
@@ -192,6 +233,8 @@ class ArticleService:
             article.category_id = uuid.UUID(data.pop("category_id"))
         if "location_id" in data:
             article.location_id = uuid.UUID(data.pop("location_id"))
+        if "author_name" in data:
+            article.manual_author_name = (data.pop("author_name") or "").strip() or None
         tags = data.pop("tags", None)
         translations = data.pop("translations", None)
 
@@ -241,6 +284,7 @@ class ArticleService:
         article = self.repo.get_by_identifier(identifier)
         if not article:
             raise HTTPException(status_code=404, detail="Article not found.")
+        prev_status = article.status
         article.status = new_status
         if new_status == "Published" and not article.published_at:
             article.published_at = datetime.now(timezone.utc)
@@ -248,6 +292,28 @@ class ArticleService:
             article.scheduled_for = scheduled_for
         if note:
             article.review_note = note
+
+        self.db.add(
+            NewsApprovalHistory(
+                article_id=article.id,
+                actor_id=actor.id,
+                previous_status=prev_status,
+                new_status=new_status,
+                action=new_status.lower().replace(" ", "_"),
+                note=note or f"Status updated from {prev_status} to {new_status}",
+            )
+        )
+        if new_status == "Published":
+            self.db.add(
+                NewsPublicationHistory(
+                    article_id=article.id,
+                    published_by_id=actor.id,
+                    publishing_mode=article.publishing_mode or "manual",
+                    channel="automated" if article.is_automated else "manual",
+                    source_name=article.source_name or "Ahmedabad & Gujarat Pulse",
+                    published_at=article.published_at or datetime.now(timezone.utc),
+                )
+            )
 
         self.db.add(
             Notification(

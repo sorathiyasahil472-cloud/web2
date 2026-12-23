@@ -1,6 +1,6 @@
 """Idempotent database seeder for Ahmedabad & Gujarat Pulse."""
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import os
 import re
 
@@ -11,6 +11,7 @@ from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.models.advertisement import Advertisement
 from app.models.article import Article, ArticleTranslation
+from app.models.automation import AutomationSetting, NewsSource
 from app.models.business import Business
 from app.models.category import Category
 from app.models.event import Event
@@ -42,14 +43,65 @@ LOCATIONS_DEF = [
 CATEGORIES_DEF = [
     ("Ahmedabad", "ahmedabad", "AMC, civic governance, transit & neighborhoods"),
     ("Gujarat", "gujarat", "Regional bureaus across Gujarat cities"),
+    ("India News", "india-news", "National policy, Supreme Court, railways & ISRO"),
     ("Politics", "politics", "Policy, governance & urban development"),
     ("Technology", "technology", "AI, semiconductors, IT & GCC hubs"),
+    ("AI & Artificial Intelligence", "ai-artificial-intelligence", "Generative AI, LLMs, policy & research"),
     ("Startups", "startups", "GIFT City, Prahladnagar & Gujarat founders"),
     ("Education", "education", "Universities, research & fellowships"),
     ("Events", "events", "Concerts, college fests, workshops & exhibitions"),
     ("Food & Cafés", "food-cafes", "Specialty roasteries & heritage street food"),
     ("Student Life", "student-life", "Exams, scholarships & student housing"),
     ("Business", "business", "Industry, exports, maritime & manufacturing"),
+    ("Local Business", "local-business", "MSMEs, textile hubs, retail & regional enterprises"),
+]
+
+SEED_NEWS_SOURCES = [
+    (
+        "The Hindu — National",
+        "rss",
+        "https://www.thehindu.com/news/national/feeder/default.rss",
+        "india-news",
+        "Ahmedabad",
+        45,
+        True,
+    ),
+    (
+        "The Hindu — Science & Technology",
+        "rss",
+        "https://www.thehindu.com/sci-tech/technology/feeder/default.rss",
+        "technology",
+        "Gandhinagar",
+        45,
+        True,
+    ),
+    (
+        "Indian Express — Ahmedabad & Cities",
+        "rss",
+        "https://indianexpress.com/section/cities/ahmedabad/feed/",
+        "ahmedabad",
+        "Ahmedabad",
+        30,
+        True,
+    ),
+    (
+        "Economic Times — Startups & Tech",
+        "rss",
+        "https://economictimes.indiatimes.com/tech/rssfeeds/13357270.cms",
+        "startups",
+        "Gandhinagar",
+        60,
+        True,
+    ),
+    (
+        "Press Information Bureau (PIB India)",
+        "rss",
+        "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3",
+        "gujarat",
+        "Gandhinagar",
+        60,
+        True,
+    ),
 ]
 
 SEED_ARTICLES = [
@@ -849,6 +901,37 @@ def seed_database(db: Session) -> None:
                 status="Active",
             )
         )
+
+    if not db.scalar(select(AutomationSetting).where(AutomationSetting.key == "global")):
+        now = datetime.now(timezone.utc)
+        db.add(
+            AutomationSetting(
+                key="global",
+                publishing_mode="manual_approval",
+                global_fetch_interval_minutes=45,
+                ai_summary_enabled=True,
+                max_articles_per_fetch=15,
+                next_run_at=now + timedelta(minutes=45),
+            )
+        )
+
+    if not db.scalar(select(NewsSource)):
+        cat_by_slug = {c.slug: c for c in categories.values()}
+        for name, s_type, url, cat_slug, city_name, interval_mins, trusted in SEED_NEWS_SOURCES:
+            db.add(
+                NewsSource(
+                    name=name,
+                    source_type=s_type,
+                    feed_url=url,
+                    default_category_id=cat_by_slug[cat_slug].id if cat_slug in cat_by_slug else None,
+                    default_location_id=locations[city_name].id if city_name in locations else None,
+                    fetch_interval_minutes=interval_mins,
+                    is_enabled=True,
+                    is_trusted_auto_publish=trusted,
+                    attribution_label=name,
+                    last_status="never",
+                )
+            )
 
     db.commit()
 

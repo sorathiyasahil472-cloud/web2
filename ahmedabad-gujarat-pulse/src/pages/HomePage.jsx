@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import CivicWidgets from '../components/CivicWidgets';
 import HeroSection from '../components/HeroSection';
@@ -22,7 +23,11 @@ export default function HomePage() {
     studentUpdates,
     civicWidgets,
     loading,
+    loadingMore,
+    hasMore,
+    loadMoreArticles,
   } = useNews();
+  const [latestLimit, setLatestLimit] = useState(6);
 
   if (loading) {
     return (
@@ -32,13 +37,25 @@ export default function HomePage() {
     );
   }
 
-  const latestNews = articles.slice(0, 6);
+  const latestNews = articles.slice(0, latestLimit);
+  const canShowMore = latestLimit < articles.length || hasMore;
+  const handleLoadMore = async () => {
+    if (latestLimit + 6 > articles.length && hasMore) {
+      await loadMoreArticles();
+    }
+    setLatestLimit((n) => n + 6);
+  };
   const ahmedabadNews = articles.filter((a) => a.city === 'Ahmedabad').slice(0, 3);
   const gujaratNews = articles
     .filter((a) => a.city !== 'Ahmedabad')
     .slice(0, 4);
   const techStartups = articles
-    .filter((a) => a.category === 'Technology' || a.category === 'Startups')
+    .filter(
+      (a) =>
+        a.category === 'Technology' ||
+        a.category === 'Startups' ||
+        a.category === 'AI & Artificial Intelligence'
+    )
     .slice(0, 3);
 
   return (
@@ -62,6 +79,18 @@ export default function HomePage() {
               <NewsCard key={article.id} article={article} />
             ))}
           </div>
+          {canShowMore && (
+            <div className="mt-6 flex justify-center">
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                className="border border-gray-900 bg-white px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-gray-950 transition-colors hover:bg-gray-950 hover:text-white disabled:opacity-60"
+              >
+                {loadingMore ? 'Loading More Stories...' : 'Load More Stories'}
+              </button>
+            </div>
+          )}
         </section>
 
         {/* Ahmedabad Local & Gujarat Regional Split */}

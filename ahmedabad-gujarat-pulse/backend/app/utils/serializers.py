@@ -110,13 +110,23 @@ def serialize_article(article: Article, lang: str = "en") -> Dict[str, Any]:
         "readingTime": article.reading_time,
         "author": {
             "id": str(article.author_id),
-            "name": article.author.full_name if article.author else "Pulse Desk",
+            "name": article.manual_author_name
+            or (article.author.full_name if article.author else "Pulse Desk"),
             "role": article.author_role_label
             or (article.author.role.role_name if article.author and article.author.role else "Correspondent"),
             "desk": article.author_desk
             or (article.author.desk if article.author else "Ahmedabad Bureau")
             or "Ahmedabad Bureau",
         },
+        "isAutomated": bool(article.is_automated),
+        "sourceName": article.source_name or "",
+        "sourceUrl": article.source_url or "",
+        "publishingMode": article.publishing_mode or "manual",
+        "fetchedAt": article.fetched_at.isoformat() if article.fetched_at else None,
+        "seoTitle": article.seo_title or "",
+        "seoDescription": article.seo_description or "",
+        "categoryId": str(article.category_id),
+        "locationId": str(article.location_id),
         "image": article.featured_image or "",
         "imageCaption": article.image_caption or "",
         "tags": [tl.tag.name for tl in (article.tag_links or []) if tl.tag],

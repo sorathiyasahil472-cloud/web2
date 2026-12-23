@@ -1,50 +1,111 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getLocalizedArticle } from '../data/articles';
 import { newsService } from '../services/newsService';
 import { useLanguage } from './LanguageContext';
 
 const NewsContext = createContext(null);
+const POLL_INTERVAL_MS = 60000;
+const PAGE_SIZE = 24;
 
 export function NewsProvider({ children }) {
   const { language } = useLanguage();
   const [articles, setArticles] = useState([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalArticles, setTotalArticles] = useState(0);
   const [events, setEvents] = useState([]);
   const [cafes, setCafes] = useState([]);
   const [studentUpdates, setStudentUpdates] = useState([]);
   const [civicWidgets, setCivicWidgets] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    async function loadAll() {
-      setLoading(true);
-      setError('');
+  const fetchLatestEdition = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) {
+        setLoading(true);
+        setError('');
+      }
       try {
-        const [arts, evts, cafeList, stuList, widgets] = await Promise.all([
-          newsService.getArticles({ lang: language }),
+        const [artPage, evts, cafeList, stuList, widgets] = await Promise.all([
+          newsService.getArticlesPaged({ lang: language, page: 1, page_size: PAGE_SIZE }),
           newsService.getEvents(),
           newsService.getCafes(),
           newsService.getStudentUpdates(),
           newsService.getCivicWidgets(),
         ]);
-        if (!active) return;
-        setArticles(arts);
+        setArticles((prev) => {
+          if (silent && page > 1) {
+            const seen = new Set(artPage.items.map((a) => a.id));
+            const rest = prev.filter((a) => !seen.has(a.id));
+            return [...artPage.items, ...rest];
+          }
+          return artPage.items;
+        });
+        if (!silent || page === 1) {
+          setPage(artPage.page || 1);
+        }
+        setTotalPages(artPage.total_pages || 1);
+        setTotalArticles(artPage.total || artPage.items.length);
         setEvents(evts);
         setCafes(cafeList);
         setStudentUpdates(stuList);
         setCivicWidgets(widgets);
       } catch (err) {
-        if (active) setError(err?.message || 'Unable to load newsroom data.');
+        if (!silent) setError(err?.message || 'Unable to load newsroom data.');
       } finally {
-        if (active) setLoading(false);
+        if (!silent) setLoading(false);
       }
-    }
-    loadAll();
-    return () => {
-      active = false;
+    },
+    [language, page]
+  );
+
+  useEffect(() => {
+    fetchLatestEdition({ silent: false });
+  }, [language]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Automatic background refresh every 60s & when user returns to tab
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchLatestEdition({ silent: true });
+      }
+    }, POLL_INTERVAL_MS);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchLatestEdition({ silent: true });
+      }
     };
-  }, [language]);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [fetchLatestEdition]);
+
+  const loadMoreArticles = useCallback(async () => {
+    if (loadingMore || page >= totalPages) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = page + 1;
+      const artPage = await newsService.getArticlesPaged({
+        lang: language,
+        page: nextPage,
+        page_size: PAGE_SIZE,
+      });
+      setArticles((prev) => {
+        const seen = new Set(prev.map((a) => a.id));
+        return [...prev, ...artPage.items.filter((a) => !seen.has(a.id))];
+      });
+      setPage(nextPage);
+      setTotalPages(artPage.total_pages || totalPages);
+      setTotalArticles(artPage.total || totalArticles);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [language, loadingMore, page, totalArticles, totalPages]);
 
   const localizedArticles = useMemo(
     () =>
@@ -91,6 +152,7 @@ export function NewsProvider({ children }) {
           item.headline?.en,
           item.city,
           item.category,
+          item.sourceName,
           ...(item.tags || []),
         ]
           .filter(Boolean)
@@ -119,7 +181,12 @@ export function NewsProvider({ children }) {
         studentUpdates,
         civicWidgets,
         loading,
+        loadingMore,
+        hasMore: page < totalPages,
+        totalArticles,
         error,
+        refreshNews: () => fetchLatestEdition({ silent: true }),
+        loadMoreArticles,
         filterArticles,
       }}
     >

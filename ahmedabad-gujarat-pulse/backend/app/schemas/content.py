@@ -29,6 +29,12 @@ class ArticleCreateRequest(BaseModel):
     is_featured: bool = False
     hero_rank: Optional[int] = Field(default=None, ge=1)
     scheduled_for: Optional[datetime] = None
+    published_at: Optional[datetime] = None
+    author_name: Optional[str] = Field(default=None, max_length=140)
+    source_name: Optional[str] = Field(default=None, max_length=160)
+    source_url: Optional[str] = Field(default=None, max_length=768)
+    seo_title: Optional[str] = Field(default=None, max_length=320)
+    seo_description: Optional[str] = None
     tags: List[str] = Field(default_factory=list)
     translations: Dict[str, TranslationInput] = Field(default_factory=dict)
 
@@ -47,6 +53,12 @@ class ArticleUpdateRequest(BaseModel):
     is_breaking: Optional[bool] = None
     is_featured: Optional[bool] = None
     hero_rank: Optional[int] = Field(default=None, ge=1)
+    published_at: Optional[datetime] = None
+    author_name: Optional[str] = Field(default=None, max_length=140)
+    source_name: Optional[str] = Field(default=None, max_length=160)
+    source_url: Optional[str] = Field(default=None, max_length=768)
+    seo_title: Optional[str] = Field(default=None, max_length=320)
+    seo_description: Optional[str] = None
     tags: Optional[List[str]] = None
     translations: Optional[Dict[str, TranslationInput]] = None
 

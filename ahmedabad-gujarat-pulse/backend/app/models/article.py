@@ -28,6 +28,8 @@ class Article(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Index("ix_pulse_articles_category_id", "category_id"),
         Index("ix_pulse_articles_location_id", "location_id"),
         Index("ix_pulse_articles_published_at", "published_at"),
+        Index("ix_pulse_articles_fingerprint", "fingerprint"),
+        Index("ix_pulse_articles_is_automated", "is_automated"),
     )
 
     title: Mapped[str] = mapped_column(String(280), nullable=False)
@@ -71,6 +73,25 @@ class Article(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     review_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
+    # Automated & Hybrid News fields
+    is_automated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    source_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("news_sources.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    source_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    source_url: Mapped[Optional[str]] = mapped_column(String(768), nullable=True)
+    external_id: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    fingerprint: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    publishing_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")
+    fetched_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    manual_author_name: Mapped[Optional[str]] = mapped_column(String(140), nullable=True)
+    seo_title: Mapped[Optional[str]] = mapped_column(String(320), nullable=True)
+    seo_description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
     category: Mapped["Category"] = relationship("Category", back_populates="articles")
     location: Mapped["Location"] = relationship("Location", back_populates="articles")
     author: Mapped["User"] = relationship("User", back_populates="articles")
@@ -92,6 +113,25 @@ class Article(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     views: Mapped[List["ArticleView"]] = relationship(
         "ArticleView",
         back_populates="article",
+        cascade="all, delete-orphan",
+    )
+    source: Mapped[Optional["NewsSource"]] = relationship("NewsSource")
+    approval_history: Mapped[List["NewsApprovalHistory"]] = relationship(
+        "NewsApprovalHistory",
+        back_populates="article",
+        cascade="all, delete-orphan",
+        order_by="NewsApprovalHistory.created_at.desc()",
+    )
+    publication_history: Mapped[List["NewsPublicationHistory"]] = relationship(
+        "NewsPublicationHistory",
+        back_populates="article",
+        cascade="all, delete-orphan",
+        order_by="NewsPublicationHistory.published_at.desc()",
+    )
+    attribution: Mapped[Optional["NewsSourceAttribution"]] = relationship(
+        "NewsSourceAttribution",
+        back_populates="article",
+        uselist=False,
         cascade="all, delete-orphan",
     )
 

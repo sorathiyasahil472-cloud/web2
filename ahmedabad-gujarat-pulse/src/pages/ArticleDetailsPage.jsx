@@ -269,6 +269,28 @@ export default function ArticleDetailsPage() {
             ))}
           </div>
         )}
+
+        {/* Source Attribution */}
+        {(article.sourceName || article.sourceUrl) && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border border-gray-200 bg-gray-50 p-4 text-xs text-gray-700">
+            <div>
+              <span className="font-bold uppercase tracking-wider text-gray-900">
+                Source Attribution:{' '}
+              </span>
+              <span>{article.sourceName || 'Syndicated Partner'}</span>
+            </div>
+            {article.sourceUrl && (
+              <a
+                href={article.sourceUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="font-bold text-pulse-red hover:underline"
+              >
+                Read Original Source →
+              </a>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Related Articles */}
