@@ -162,6 +162,7 @@ PULSE_ADMIN_HTML = r"""<!DOCTYPE html>
           </div>
           <div class="actions-row">
             <button class="btn btn-red" id="fetchNowBtn" onclick="triggerFetchNow()">Fetch News Now</button>
+            <button class="btn btn-warn" onclick="runDeduplicate()">Remove Duplicate News</button>
             <button class="btn btn-ghost" onclick="loadAutomationData()">Refresh</button>
           </div>
         </div>
@@ -688,6 +689,14 @@ PULSE_ADMIN_HTML = r"""<!DOCTYPE html>
         await loadAutomationData(true);
       } catch (err) { notify(err.message, true); }
       finally { btn.disabled = false; btn.textContent = 'Fetch News Now'; }
+    }
+
+    async function runDeduplicate() {
+      try {
+        const res = await apiFetch('/automation/deduplicate', { method: 'POST' });
+        notify(`Deduplication complete: removed ${res.removedCount} duplicate article(s).`);
+        await loadAutomationData(true);
+      } catch (err) { notify(err.message, true); }
     }
 
     async function fetchSingleSource(id) {

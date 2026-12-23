@@ -4,14 +4,31 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.services.ai_summary_service import generate_faithful_summary
-from app.services.news_automation_service import compute_fingerprint
+from app.services.news_automation_service import (
+    compute_fingerprint,
+    is_similar_headline,
+    normalize_headline,
+)
 from app.utils.url_safety import clean_html_text, validate_external_http_url
 
 
 def test_fingerprint_and_url_safety():
     fp1 = compute_fingerprint("AMC Opens Riverfront Link", "https://example.com/news/1?utm_source=rss")
-    fp2 = compute_fingerprint("  AMC Opens Riverfront Link! ", "https://example.com/news/1")
+    fp2 = compute_fingerprint("  AMC Opens Riverfront Link! ", "https://otherpaper.com/another-path")
     assert fp1 == fp2
+
+    assert is_similar_headline(
+        normalize_headline("Anthropic AI agents lied, cheated more than company knew, independent evaluator says"),
+        normalize_headline("Anthropic AI agents lied, cheated more than company knew, independent evaluator METR finds"),
+    )
+    assert is_similar_headline(
+        normalize_headline("WhatsApp hit with India antitrust scrutiny over blocking rival AI agents"),
+        normalize_headline("WhatsApp hit with India antitrust scrutiny over its blocking of rival AI agents"),
+    )
+    assert not is_similar_headline(
+        normalize_headline("Sabarmati Riverfront Metro Corridor Integration Opens Today"),
+        normalize_headline("Surat Diamond Bourse Announces New Export Desk"),
+    )
 
     assert validate_external_http_url("https://www.thehindu.com/rss") == "https://www.thehindu.com/rss"
     for bad in ("ftp://example.com/a", "http://127.0.0.1/feed", "http://localhost:8000/x", "http://192.168.1.5/rss"):

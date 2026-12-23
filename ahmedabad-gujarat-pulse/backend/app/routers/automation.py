@@ -105,6 +105,14 @@ def trigger_manual_fetch(
     )
 
 
+@router.post("/deduplicate")
+def deduplicate_articles(
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    return NewsAutomationService(db).deduplicate_existing_articles()
+
+
 @router.get("/jobs")
 def list_fetch_jobs(
     limit: int = Query(default=25, ge=1, le=100),

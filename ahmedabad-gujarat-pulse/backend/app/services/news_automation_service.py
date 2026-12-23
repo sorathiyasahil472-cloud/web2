@@ -2,11 +2,12 @@
 
 from calendar import timegm
 from datetime import datetime, timedelta, timezone
+from difflib import SequenceMatcher
 import hashlib
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 import uuid
 
 import feedparser
@@ -71,16 +72,59 @@ CITY_KEYWORDS: List[Tuple[str, Tuple[str, ...]]] = [
 ]
 
 
+_STOPWORDS = {
+    "the", "and", "for", "with", "over", "into", "from", "says", "said",
+    "after", "amid", "new", "more", "its", "are", "was", "has", "have",
+    "that", "this", "will", "not", "but", "out", "about", "been",
+}
+
+
 def _slugify(value: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", (value or "").lower().strip()).strip("-")
     return (slug[:240] or uuid.uuid4().hex[:8])
 
 
-def compute_fingerprint(title: str, url: str) -> str:
-    norm_title = re.sub(r"[^a-z0-9]+", " ", (title or "").lower()).strip()
-    norm_url = (url or "").split("?")[0].rstrip("/").lower()
-    raw = f"{norm_title}::{norm_url}".encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()
+def normalize_headline(title: str) -> str:
+    """Normalize headline across punctuation, quotes, and publisher suffixes."""
+    cleaned = (title or "").replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    cleaned = re.split(r"\s+[|\-–—]\s+(?:the hindu|indian express|economic times|times of india|pib|reuters|pti)\b", cleaned, maxsplit=1, flags=re.IGNORECASE)[0]
+    return re.sub(r"[^a-z0-9]+", " ", cleaned.lower()).strip()
+
+
+def canonicalize_url(url: str) -> str:
+    cleaned = (url or "").split("?")[0].split("#")[0].rstrip("/").lower()
+    cleaned = re.sub(r"^https?://(?:www\.|m\.)?", "", cleaned)
+    return cleaned
+
+
+def _significant_tokens(norm_title: str) -> Set[str]:
+    return {w for w in norm_title.split() if len(w) >= 3 and w not in _STOPWORDS}
+
+
+def is_similar_headline(norm_a: str, norm_b: str) -> bool:
+    if not norm_a or not norm_b:
+        return False
+    if norm_a == norm_b:
+        return True
+    if SequenceMatcher(None, norm_a, norm_b).ratio() >= 0.80:
+        return True
+    tok_a = _significant_tokens(norm_a)
+    tok_b = _significant_tokens(norm_b)
+    if len(tok_a) >= 4 and len(tok_b) >= 4:
+        overlap = len(tok_a & tok_b)
+        union = len(tok_a | tok_b)
+        smaller = min(len(tok_a), len(tok_b))
+        if (overlap / union) >= 0.58 or (overlap / smaller) >= 0.72:
+            return True
+    return False
+
+
+def compute_fingerprint(title: str, url: str = "") -> str:
+    """Title-based SHA-256 fingerprint so identical headlines match across any source/URL."""
+    norm_title = normalize_headline(title)
+    if norm_title:
+        return hashlib.sha256(norm_title.encode("utf-8")).hexdigest()
+    return hashlib.sha256(canonicalize_url(url).encode("utf-8")).hexdigest()
 
 
 class NewsAutomationService:
@@ -326,6 +370,38 @@ class NewsAutomationService:
         categories = list(self.db.scalars(select(Category).where(Category.is_active.is_(True))).all())
         locations = list(self.db.scalars(select(Location)).all())
 
+        # Load recent existing titles & canonical URLs/fingerprints for zero-duplicate enforcement
+        recent_articles = self.db.execute(
+            select(Article.id, Article.title, Article.source_url, Article.fingerprint)
+            .order_by(desc(Article.created_at))
+            .limit(400)
+        ).all()
+        seen_fingerprints: Set[str] = {r.fingerprint for r in recent_articles if r.fingerprint}
+        seen_urls: Set[str] = {canonicalize_url(r.source_url) for r in recent_articles if r.source_url}
+        seen_norm_titles: List[Tuple[uuid.UUID, str]] = [
+            (r.id, normalize_headline(r.title)) for r in recent_articles if r.title
+        ]
+        for r in recent_articles:
+            if r.title:
+                seen_fingerprints.add(compute_fingerprint(r.title, r.source_url or ""))
+
+        imported_rows = self.db.execute(
+            select(ImportedArticle.fingerprint, ImportedArticle.original_url, ImportedArticle.raw_title)
+            .where(
+                ImportedArticle.ingest_status.in_(("published", "pending_review", "draft", "rejected"))
+            )
+            .order_by(desc(ImportedArticle.fetched_at))
+            .limit(500)
+        ).all()
+        for ir in imported_rows:
+            if ir.fingerprint:
+                seen_fingerprints.add(ir.fingerprint)
+            if ir.original_url:
+                seen_urls.add(canonicalize_url(ir.original_url))
+            if ir.raw_title:
+                seen_fingerprints.add(compute_fingerprint(ir.raw_title, ir.original_url or ""))
+                seen_norm_titles.append((uuid.UUID(int=0), normalize_headline(ir.raw_title)))
+
         job = AutomatedFetchJob(
             source_id=source_id,
             trigger_type=trigger_type,
@@ -377,6 +453,9 @@ class NewsAutomationService:
                             author=system_author,
                             categories=categories,
                             locations=locations,
+                            seen_fingerprints=seen_fingerprints,
+                            seen_urls=seen_urls,
+                            seen_norm_titles=seen_norm_titles,
                         )
                         if outcome == "duplicate":
                             totals["duplicate"] += 1
@@ -724,6 +803,60 @@ class NewsAutomationService:
                 )
         return results
 
+    def deduplicate_existing_articles(self) -> dict:
+        """Scan existing articles and remove redundant exact or near-duplicate copies cleanly."""
+        rows = list(
+            self.db.scalars(
+                select(Article).order_by(
+                    Article.is_automated.asc(),  # Keep manual articles first
+                    desc(Article.status == "Published"),  # Prefer Published
+                    Article.created_at.asc(),
+                )
+            ).all()
+        )
+        kept: List[Tuple[uuid.UUID, str]] = []
+        kept_fps: Set[str] = set()
+        kept_urls: Set[str] = set()
+        removed_titles: List[str] = []
+
+        for art in rows:
+            norm_title = normalize_headline(art.title)
+            fp = compute_fingerprint(art.title, art.source_url or "")
+            canon_url = canonicalize_url(art.source_url or "")
+
+            is_dup = False
+            matched_id: Optional[uuid.UUID] = None
+            if fp in kept_fps or (canon_url and canon_url in kept_urls):
+                is_dup = True
+            else:
+                for kid, k_title in kept:
+                    if is_similar_headline(norm_title, k_title):
+                        is_dup = True
+                        matched_id = kid
+                        break
+
+            if is_dup and art.is_automated:
+                removed_titles.append(art.title)
+                imp_rows = list(
+                    self.db.scalars(
+                        select(ImportedArticle).where(ImportedArticle.article_id == art.id)
+                    ).all()
+                )
+                for ir in imp_rows:
+                    ir.ingest_status = "duplicate"
+                    ir.article_id = matched_id
+                self.db.delete(art)
+            else:
+                if not art.fingerprint:
+                    art.fingerprint = fp
+                kept.append((art.id, norm_title))
+                kept_fps.add(fp)
+                if canon_url:
+                    kept_urls.add(canon_url)
+
+        self.db.commit()
+        return {"ok": True, "removedCount": len(removed_titles), "removedTitles": removed_titles}
+
     def _process_single_item(
         self,
         *,
@@ -734,30 +867,48 @@ class NewsAutomationService:
         author: User,
         categories: List[Category],
         locations: List[Location],
+        seen_fingerprints: Optional[Set[str]] = None,
+        seen_urls: Optional[Set[str]] = None,
+        seen_norm_titles: Optional[List[Tuple[uuid.UUID, str]]] = None,
     ) -> str:
         title = item["title"].strip()
         url = validate_external_http_url(item["url"])
+        norm_title = normalize_headline(title)
+        canon_url = canonicalize_url(url)
         fingerprint = compute_fingerprint(title, url)
         now = datetime.now(timezone.utc)
 
-        # Duplicate detection across Articles & ImportedArticles
-        dup_article = self.db.scalar(
-            select(Article.id).where(
-                or_(Article.fingerprint == fingerprint, Article.source_url == url)
+        matched_article_id: Optional[uuid.UUID] = None
+        is_duplicate = False
+
+        if seen_fingerprints is not None and fingerprint in seen_fingerprints:
+            is_duplicate = True
+        elif seen_urls is not None and canon_url in seen_urls:
+            is_duplicate = True
+        elif seen_norm_titles is not None:
+            for existing_id, existing_norm in seen_norm_titles:
+                if is_similar_headline(norm_title, existing_norm):
+                    is_duplicate = True
+                    if existing_id.int != 0:
+                        matched_article_id = existing_id
+                    break
+
+        if not is_duplicate:
+            dup_article = self.db.scalar(
+                select(Article.id).where(
+                    or_(Article.fingerprint == fingerprint, Article.source_url == url)
+                )
             )
-        )
-        dup_imported = self.db.scalar(
-            select(ImportedArticle.id).where(
-                ImportedArticle.fingerprint == fingerprint,
-                ImportedArticle.ingest_status.in_(("published", "pending_review", "draft")),
-            )
-        )
-        if dup_article or dup_imported:
+            if dup_article:
+                is_duplicate = True
+                matched_article_id = dup_article
+
+        if is_duplicate:
             self.db.add(
                 ImportedArticle(
                     source_id=src.id,
                     job_id=job.id,
-                    article_id=dup_article,
+                    article_id=matched_article_id,
                     external_identifier=item.get("external_id"),
                     original_url=url,
                     source_name=src.attribution_label or src.name,
@@ -838,6 +989,13 @@ class NewsAutomationService:
         )
         self.db.add(article)
         self.db.flush()
+
+        if seen_fingerprints is not None:
+            seen_fingerprints.add(fingerprint)
+        if seen_urls is not None:
+            seen_urls.add(canon_url)
+        if seen_norm_titles is not None:
+            seen_norm_titles.append((article.id, norm_title))
 
         self.db.add(
             ArticleTranslation(
