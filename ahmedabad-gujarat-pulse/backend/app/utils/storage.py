@@ -15,9 +15,18 @@ ALLOWED_IMAGE_TYPES = {
     "image/svg+xml": ".svg",
 }
 
+EXT_TO_MIME = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".svg": "image/svg+xml",
+}
+
 
 class StorageBackend(ABC):
-    """Storage abstraction supporting local filesystem and future AWS S3 integration."""
+    """Storage abstraction supporting local filesystem, DB persistence, and future AWS S3 integration."""
 
     @abstractmethod
     async def save(self, file: UploadFile, folder: str) -> tuple[str, str]:
@@ -34,12 +43,17 @@ class LocalStorageBackend(StorageBackend):
         self.max_bytes = max_size_mb * 1024 * 1024
         self.base_dir.mkdir(parents=True, exist_ok=True)
 
-    async def save(self, file: UploadFile, folder: str) -> tuple[str, str]:
-        if file.content_type not in ALLOWED_IMAGE_TYPES:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Unsupported media type. Allowed: JPEG, PNG, WEBP, GIF, SVG.",
-            )
+    async def validate_and_read(self, file: UploadFile, folder: str) -> tuple[str, str, bytes, str]:
+        content_type = (file.content_type or "").lower()
+        if content_type not in ALLOWED_IMAGE_TYPES:
+            ext_guess = Path(file.filename or "").suffix.lower()
+            if ext_guess in EXT_TO_MIME:
+                content_type = EXT_TO_MIME[ext_guess]
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Unsupported media type. Allowed: JPEG, PNG, WEBP, GIF, SVG.",
+                )
         content = await file.read()
         if not content:
             raise HTTPException(
@@ -56,10 +70,14 @@ class LocalStorageBackend(StorageBackend):
         target_dir = self.base_dir / safe_folder
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        ext = ALLOWED_IMAGE_TYPES[file.content_type]
+        ext = ALLOWED_IMAGE_TYPES[content_type]
         filename = f"{uuid.uuid4().hex}{ext}"
         (target_dir / filename).write_bytes(content)
-        return filename, f"/uploads/{safe_folder}/{filename}"
+        return filename, f"/uploads/{safe_folder}/{filename}", content, content_type
+
+    async def save(self, file: UploadFile, folder: str) -> tuple[str, str]:
+        filename, rel_url, _, _ = await self.validate_and_read(file, folder)
+        return filename, rel_url
 
     def delete(self, file_path: str) -> None:
         rel = file_path.lstrip("/")

@@ -834,7 +834,10 @@ PULSE_ADMIN_HTML = r"""<!DOCTYPE html>
       const paras = (document.getElementById('aContent').value || '').split(/\n\s*\n|\n/).map(p => p.trim()).filter(Boolean);
       const cat = document.getElementById('aCategory').selectedOptions[0]?.textContent || '';
       const city = document.getElementById('aLocation').selectedOptions[0]?.textContent || '';
-      const img = document.getElementById('aImageUrl').value.trim();
+      const fileInput = document.getElementById('aImageFile');
+      const img = (fileInput && fileInput.files && fileInput.files[0])
+        ? URL.createObjectURL(fileInput.files[0])
+        : document.getElementById('aImageUrl').value.trim();
       document.getElementById('modalContent').innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span class="pill pill-auto">${escapeHtml(cat)} • ${escapeHtml(city)}</span>
@@ -865,6 +868,8 @@ PULSE_ADMIN_HTML = r"""<!DOCTYPE html>
             <div><label>City</label><select id="eArtLoc">${locOpts}</select></div>
             <div><label>Source Name</label><input id="eArtSrcName" value="${escapeHtml(a.sourceName || '')}" /></div>
             <div><label>Source URL</label><input id="eArtSrcUrl" value="${escapeHtml(a.sourceUrl || '')}" /></div>
+            <div><label>Featured Image URL</label><input id="eArtImgUrl" value="${escapeHtml(a.image || '')}" /></div>
+            <div><label>Or Upload Permanent Image</label><input id="eArtImgFile" type="file" accept="image/*" /></div>
           </div>
           <div style="margin-top:0.85rem;"><label>Short Description</label><textarea id="eArtSum" rows="2">${escapeHtml(a.summary?.en || a.localizedSummary)}</textarea></div>
           <div style="margin-top:0.85rem;"><label>Full Content (paragraphs separated by blank lines)</label><textarea id="eArtBody" rows="6">${escapeHtml((a.content || []).join('\n\n'))}</textarea></div>
@@ -883,12 +888,14 @@ PULSE_ADMIN_HTML = r"""<!DOCTYPE html>
       const summary = document.getElementById('eArtSum').value.trim();
       const paras = document.getElementById('eArtBody').value.split(/\n\s*\n|\n/).map(p => p.trim()).filter(Boolean);
       try {
+        const imageUrl = await uploadOptional('eArtImgFile', 'eArtImgUrl', 'articles');
         await apiFetch('/articles/' + id, {
           method: 'PUT',
           body: JSON.stringify({
             title,
             short_description: summary,
             content: paras.join('\n\n'),
+            featured_image: imageUrl,
             category_id: document.getElementById('eArtCat').value,
             location_id: document.getElementById('eArtLoc').value,
             source_name: document.getElementById('eArtSrcName').value.trim() || null,
@@ -897,7 +904,7 @@ PULSE_ADMIN_HTML = r"""<!DOCTYPE html>
           }),
         });
         closeModal();
-        notify('Article updated');
+        notify('Article updated with permanent image!');
         await loadAutomationData(true);
       } catch (err) { notify(err.message, true); }
     }
